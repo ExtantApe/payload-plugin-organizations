@@ -1,4 +1,4 @@
-import type { Config, Payload, Plugin } from 'payload'
+import { APIError, type Config, type Payload, type Plugin } from 'payload'
 
 import { guardCollection, guardGlobal, placeEverywhere } from './guard.js'
 import { eventsCollection, membersCollection } from './members.js'
@@ -23,7 +23,8 @@ async function checkTransactions(payload: Payload, allow: boolean) {
       payload.logger.warn('payload-plugin-organizations: this database has no transactions. The last-Coordinator guard and history rows are not atomic.')
       return
     }
-    throw new Error('payload-plugin-organizations: the database adapter has no transactions, so the plugin refuses to run. Use a replica set, or pass `allowWithoutTransactions: true` if you accept that risk.')
+    // The same marker the per-write refusal uses, so review tools can tell this refusal from a crash.
+    throw new APIError('payload-plugin-organizations: the database adapter has no transactions, so the plugin refuses to run. Use a replica set, or pass `allowWithoutTransactions: true` if you accept that risk.', 403, { refusal: 'transactions-required' }, true)
   }
   await payload.db.rollbackTransaction(id)
 }

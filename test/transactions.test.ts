@@ -43,6 +43,13 @@ describe('transactions', () => {
     await expect(getPayload({ config: await build('tx_off', false), key: 'tx-off' })).rejects.toThrow(/no transactions/)
   })
 
+  it('refuses with the shape review tools recognize: a 403 whose data is exactly the transactions marker', async () => {
+    const error = (await getPayload({ config: await build('tx_marker', false), key: 'tx-marker' }).catch((e: unknown) => e)) as { status?: number; data?: unknown; message?: string }
+    expect(error.status).toBe(403)
+    expect(error.data).toEqual({ refusal: 'transactions-required' })
+    expect(error.message).toMatch(/no transactions/)
+  })
+
   it('starts without them only when the host says so', async () => {
     const payload = await getPayload({ config: await build('tx_allowed', false, true), key: 'tx-allowed' })
     started.push(payload)
