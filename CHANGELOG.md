@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Docs only: the README now says that at depth 1 a membership's user comes back under the host's own read access for users, so a `minor` flag on the user shows to whoever may read that user. A test-audit entry for 2026-12-02 is added. Correction to the entry below: the start-up refusal carries the same marker as the per-write refusal, but its message is its own. Tested: no behavior changed, so no new tests. Not tested: a host's own user read rules.
 - The start-up refusal when the database has no transactions is now a 403 `APIError` carrying the same marker (`{ refusal: 'transactions-required' }`) as the per-write refusal, so a review tool can tell it from a crash. The message is unchanged. Tested: `test/transactions.test.ts` checks the status and the marker data on a database with transactions off. Typecheck, the leak check and all 225 tests pass. The README status line now says 225 tests (it said 211). Not tested: a host that wraps the start-up error.
 - Tests only, with no change to the package: 13 tests in `test/field-names.test.ts` cover plain field names in saves, pending levels on new and duplicated memberships, and the picker on duplicated records. Tested: typecheck, build and leak check clean, and all 224 tests pass, full suite run twice, on Payload 3.92.1 and an in-memory MongoDB replica set. Not tested: a live site.
 

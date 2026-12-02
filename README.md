@@ -94,6 +94,7 @@ export default buildConfig({
   },
   ```
   **Warning:** the reason is shown to whoever was refused. Don't write a reason that gives away something private, such as an age. Return a general one like `Not available for this account.`
+  **Depth 1:** a membership read at depth 1 includes its user, and the host's own read access for the users collection decides which fields come back. If your users carry a `minor` flag, that flag shows through to anyone who can read that user, so keep it out of reach with a field-level read rule on your users, or leave it off the user document.
 - `canSeePrivate`: who reads or writes private notes. Default nobody, so members never see them.
 - `canRead`: who reads every organization, membership and history row, such as staff. Everyone else sees their own organizations. A member sees the Coordinators and their own row. A Coordinator sees everyone in theirs and reads its history.
 - `rorRequiredKinds`: kinds that match people by domain only once they have a ROR id. Put universities here.
