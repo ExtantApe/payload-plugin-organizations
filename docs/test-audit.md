@@ -6,7 +6,7 @@ Kept by this repo's owning session, per `~/Code/CLAUDE.md`, "Test self-audits". 
 
 Suite: 225 tests in 13 files, no new ones in this pass (the one new test came with the first commit of this PR). This pass adds docs.
 
-- Covered: `test/transactions.test.ts` checks that a database with transactions off makes start-up fail with a 403 whose data is exactly `{ refusal: 'transactions-required' }`, and that the per-write refusal keeps the same marker.
+- Covered: `test/transactions.test.ts` ("refuses with the shape review tools recognize") checks that a database with transactions off makes start-up fail with a 403 whose data is exactly `{ refusal: 'transactions-required' }`. `test/guard.test.ts` ("refuses with the transactions-required marker, over the Local API and with disableTransaction") checks that the per-write refusal carries the same marker.
 - Correction: the first commit's body says the start-up refusal has the same message as the per-write refusal. It doesn't. The marker is the same; the messages differ (`src/index.ts` for start-up, `src/helpers.ts` for a write). The message wasn't changed, and nothing asserts the two match.
 - Documented: the README now says that at depth 1 a membership's user comes back under the host's own read access for users, so a `minor` flag on the user shows to whoever may read that user. No test, because the host's user rule decides it and this plugin changes nothing there.
 - Gaps skipped: a host that wraps the start-up error (nothing in this repo wraps it); a live site.
