@@ -37,7 +37,18 @@ const latePlugin = (config: Config): Config => ({
             hooks: {
               ...c.hooks,
               // Runs after the plugin's own beforeChange, so a throw here is a write that failed part way.
-              beforeChange: [...(c.hooks?.beforeChange ?? []), ({ data, req }: { data: Record<string, unknown>; req: { context: Record<string, unknown> } }) => { if (req.context.failLate) throw new Error('late failure'); return data }],
+              beforeChange: [
+                ...(c.hooks?.beforeChange ?? []),
+                async ({ data, req, originalDoc }: { data: Record<string, unknown>; req: { context: Record<string, unknown>; payload: { update: (a: unknown) => Promise<unknown> } }; originalDoc?: { id: unknown } }) => {
+                  if (req.context.failLate) throw new Error('late failure')
+                  // A host hook that saves the same organization again on the same request, with nothing changed.
+                  if (req.context.nestedSave && originalDoc) {
+                    delete req.context.nestedSave
+                    await req.payload.update({ collection: 'organizations', id: originalDoc.id, data: {}, req, overrideAccess: true })
+                  }
+                  return data
+                },
+              ],
             },
           }
         : c.slug !== 'places'

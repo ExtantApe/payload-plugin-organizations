@@ -410,6 +410,19 @@ describe('a write that fails part way', () => {
   })
 })
 
+describe('a host hook that saves the same organization again', () => {
+  it('still records the notes change of the outer write', async () => {
+    const org = await liveOrg(cy, ann)
+    const before = (await events()).filter((e) => e.event === 'update').length
+    log.length = 0
+    const req = await createLocalReq({ user: as(ann) }, state.payload)
+    req.context.nestedSave = true
+    await state.payload.update({ collection: 'organizations' as never, id: org.id as never, data: { privateNotes: 'outer words' } as never, req, overrideAccess: false })
+    expect((await events()).filter((e) => e.event === 'update').length).toBe(before + 1)
+    expect(log).toContain('after:update')
+  })
+})
+
 describe('changing one document at a time', () => {
   it('refuses a bulk update or delete, even from server code, and leaves every document as it was', async () => {
     const other = await liveOrg(eli, ann, { name: 'Other Zoo' })

@@ -44,17 +44,28 @@ export function normalizeRor(input: unknown): string | null {
 
 /** Every event one change amounts to: a status change, a change of ROR id or domains, and a rename or notes change can all happen at once. */
 /**
- * Which organizations this request has a private-notes change in flight for, kept off `req.context` (a caller's context
- * object can be shared by several writes, and a write that fails part way would leave its flag there for the next one).
+ * Whether each update in flight on a request changes private notes, kept off `req.context` (a caller's context object
+ * can be shared by several writes). Each update pushes an entry as its `beforeChange` starts, marks it when notes change, and takes it back in `afterChange`,
+ * newest first, so a host hook that saves the same organization again inside a write leaves the outer write's answer in place.
+ * A write that fails part way leaves its entry under later ones, where no paired write reads it.
  */
-const notesSeen = new WeakMap<object, Set<string>>()
-function noteNotes(req: PayloadRequest, id: string) {
-  let set = notesSeen.get(req)
-  if (!set) notesSeen.set(req, (set = new Set()))
-  set.add(id)
+const notesSeen = new WeakMap<object, Map<string, boolean[]>>()
+function startUpdate(req: PayloadRequest, id: string) {
+  let byId = notesSeen.get(req)
+  if (!byId) notesSeen.set(req, (byId = new Map()))
+  const list = byId.get(id)
+  if (list) list.push(false)
+  else byId.set(id, [false])
+}
+function markNotes(req: PayloadRequest, id: string) {
+  const list = notesSeen.get(req)?.get(id)
+  if (list?.length) list[list.length - 1] = true
 }
 function takeNotes(req: PayloadRequest, id: string): boolean {
-  return notesSeen.get(req)?.delete(id) === true
+  const list = notesSeen.get(req)?.get(id)
+  const changed = list?.pop() === true
+  if (list && !list.length) notesSeen.get(req)?.delete(id)
+  return changed
 }
 
 export const eventsFor = (before: Organization, next: Organization, notesChanged: boolean): EventName[] => {
@@ -301,8 +312,7 @@ export function organizationsCollection(s: Resolved, opts: OrganizationsOptions)
           // An update.
           const before = orgOf(originalDoc)
           const id = originalDoc.id as string | number
-          // A write that failed part way never reached its afterChange, so drop what it left for this organization.
-          notesSeen.get(req)?.delete(String(id))
+          startUpdate(req, String(id))
           if ('kind' in data && data.kind !== before.kind) throw refuse('An organization’s kind can’t be changed.')
           if ('createdBy' in data && String(idOf(data.createdBy) ?? '') !== String(before.createdBy ?? '')) throw refuse('Who made an organization can’t be changed.')
           if (!isInternal(req)) delete data.lock
@@ -351,7 +361,7 @@ export function organizationsCollection(s: Resolved, opts: OrganizationsOptions)
           if ('domains' in sent) data.domains = next.domains
           const found = eventsFor(before, next, notesChanged)
           for (const event of found) await emit(req, opts.audit?.before, { event, phase: 'before', organization: args, previous: before, by: by(req) }, true)
-          if (notesChanged) noteNotes(req, String(id))
+          if (notesChanged) markNotes(req, String(id))
           return data
         },
       ],
