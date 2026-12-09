@@ -2,6 +2,13 @@
 
 Kept by this repo's owning session, per `~/Code/CLAUDE.md`, "Test self-audits". Newest first.
 
+## 2026-12-09: the private-notes mark is kept per write (K1173)
+
+Suite: 227 tests. Two new, both written before the code and failing without it: a failed notes edit followed by a no-change update on one request records no event, and a host hook that saves the same organization again inside a write leaves the outer write's notes event in place. Review round 1 found that clearing the mark when an update starts could drop the outer event, so each update now pushes its own entry and takes it back, newest first.
+
+- Covered: a context object a caller forges no longer forges an event (the reviewer's probe, kept in the ops probes folder).
+- Gaps skipped: a host that catches a failed nested save of the same organization and carries on (the failed write's entry could be read by the outer write); nothing in this repo or the host guidance does that.
+
 ## 2026-12-02: the start-up refusal carries the review marker
 
 Suite: 225 tests in 13 files, no new ones in this pass (the one new test came with the first commit of this PR). This pass adds docs.
