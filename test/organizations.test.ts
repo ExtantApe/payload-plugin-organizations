@@ -1,3 +1,4 @@
+import { createLocalReq } from 'payload'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { levelIn } from '../src/index.js'
@@ -393,6 +394,19 @@ describe('the history', () => {
     expect(all[all.length - 1]!.event).toBe('update')
     const flat = await state.payload.find({ collection: 'organization-events' as never, depth: 0, pagination: false, overrideAccess: true })
     expect(JSON.stringify(flat.docs)).not.toMatch(/staff only words/)
+  })
+})
+
+describe('a write that fails part way', () => {
+  it('leaves nothing behind on a shared request: a later update that changes nothing records no event', async () => {
+    const org = await liveOrg(cy, ann)
+    const before = (await events()).length
+    const req = await createLocalReq({ user: as(ann) }, state.payload)
+    req.context.failLate = true
+    await expect(state.payload.update({ collection: 'organizations' as never, id: org.id as never, data: { privateNotes: 'first try' } as never, req, overrideAccess: false })).rejects.toThrow()
+    delete req.context.failLate
+    await state.payload.update({ collection: 'organizations' as never, id: org.id as never, data: { name: (await orgRow(org.id)).name } as never, req, overrideAccess: false })
+    expect((await events()).length).toBe(before)
   })
 })
 

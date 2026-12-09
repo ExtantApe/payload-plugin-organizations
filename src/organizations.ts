@@ -43,6 +43,20 @@ export function normalizeRor(input: unknown): string | null {
 }
 
 /** Every event one change amounts to: a status change, a change of ROR id or domains, and a rename or notes change can all happen at once. */
+/**
+ * Which organizations this request has a private-notes change in flight for, kept off `req.context` (a caller's context
+ * object can be shared by several writes, and a write that fails part way would leave its flag there for the next one).
+ */
+const notesSeen = new WeakMap<object, Set<string>>()
+function noteNotes(req: PayloadRequest, id: string) {
+  let set = notesSeen.get(req)
+  if (!set) notesSeen.set(req, (set = new Set()))
+  set.add(id)
+}
+function takeNotes(req: PayloadRequest, id: string): boolean {
+  return notesSeen.get(req)?.delete(id) === true
+}
+
 export const eventsFor = (before: Organization, next: Organization, notesChanged: boolean): EventName[] => {
   const out: EventName[] = []
   if (next.status !== before.status) out.push(next.status === 'active' ? (before.status === 'closed' ? 'reopen' : 'activate') : 'close')
@@ -287,6 +301,8 @@ export function organizationsCollection(s: Resolved, opts: OrganizationsOptions)
           // An update.
           const before = orgOf(originalDoc)
           const id = originalDoc.id as string | number
+          // A write that failed part way never reached its afterChange, so drop what it left for this organization.
+          notesSeen.get(req)?.delete(String(id))
           if ('kind' in data && data.kind !== before.kind) throw refuse('An organization’s kind can’t be changed.')
           if ('createdBy' in data && String(idOf(data.createdBy) ?? '') !== String(before.createdBy ?? '')) throw refuse('Who made an organization can’t be changed.')
           if (!isInternal(req)) delete data.lock
@@ -335,7 +351,7 @@ export function organizationsCollection(s: Resolved, opts: OrganizationsOptions)
           if ('domains' in sent) data.domains = next.domains
           const found = eventsFor(before, next, notesChanged)
           for (const event of found) await emit(req, opts.audit?.before, { event, phase: 'before', organization: args, previous: before, by: by(req) }, true)
-          if (notesChanged) req.context[`organizations:${String(id)}`] = { notes: true }
+          if (notesChanged) noteNotes(req, String(id))
           return data
         },
       ],
@@ -357,10 +373,7 @@ export function organizationsCollection(s: Resolved, opts: OrganizationsOptions)
           }
           if (!previousDoc) return doc
           const before = orgOf(previousDoc)
-          const key = `organizations:${String(id)}`
-          const flags = req.context?.[key] as { notes?: boolean } | undefined
-          if (flags) delete req.context[key]
-          const found = eventsFor(before, organization, flags?.notes === true)
+          const found = eventsFor(before, organization, takeNotes(req, String(id)))
           for (const event of found) {
             const status = event === 'activate' || event === 'close' || event === 'reopen'
             const widened = event === 'change-domains'
