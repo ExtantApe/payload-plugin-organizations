@@ -19,12 +19,19 @@ export type OrganizationFieldOptions = {
  * an organization that was already chosen and has since closed stays, so old records still save. Drafts are checked the
  * same way, though Payload skips field validation for them.
  */
+/** A plain object keyed by locale, as a localized field holds it when a save is for every locale. A related document has an `id`. */
+const isLocaleMap = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) && !('id' in value)
+
 export function organizationField(options: OrganizationFieldOptions = {}): Field {
   const kinds = options.kinds
   const name = options.name ?? 'organization'
   type CheckArgs = { req: PayloadRequest; previousValue?: unknown; overrideAccess?: boolean; operation?: string }
   const check = async (value: unknown, { req, previousValue, overrideAccess, operation }: CheckArgs, required = options.required): Promise<true | string> => {
-    const ids = (Array.isArray(value) ? value : [value]).map(idOf).filter((x): x is string | number => x !== null)
+    const given = (Array.isArray(value) ? value : [value]).filter((x) => x !== null && x !== undefined)
+    const ids = given.map(idOf).filter((x): x is string | number => x !== null)
+    // A value this picker can't read as an id is refused, so an unexpected shape never skips the check.
+    if (ids.length !== given.length) return 'That organization isn’t active.'
     if (!ids.length) return required ? 'Choose an organization.' : true
     const kept = operation === 'update' ? previousValue : undefined
     const had = new Set((Array.isArray(kept) ? kept : [kept]).map(idOf).filter((x) => x !== null).map(String))
@@ -51,8 +58,20 @@ export function organizationField(options: OrganizationFieldOptions = {}): Field
     // A draft may still leave a required picker empty, as Payload allows, so only a chosen organization is checked here.
     hooks: {
       beforeValidate: [
-        async ({ value, req, previousValue, overrideAccess, operation, path, collection, global }: { value?: unknown; req: PayloadRequest; previousValue?: unknown; overrideAccess?: boolean; operation?: string; path?: (string | number)[]; collection?: { slug: string } | null; global?: { slug: string } | null }) => {
-          const result = await check(value, { req, previousValue, overrideAccess, operation }, false)
+        async ({ value, req, previousValue, overrideAccess, operation, path, collection, global, field }: { value?: unknown; req: PayloadRequest; previousValue?: unknown; overrideAccess?: boolean; operation?: string; path?: (string | number)[]; collection?: { slug: string } | null; global?: { slug: string } | null; field?: { localized?: boolean } }) => {
+          const args = { req, previousValue, overrideAccess, operation }
+          let result: true | string = true
+          if (req.locale === 'all' && field?.localized && isLocaleMap(value)) {
+            // A save for every locale at once sends { en: id, es: id }: each locale is checked against what it held.
+            const codes = req.payload.config.localization ? req.payload.config.localization.localeCodes : []
+            const before = isLocaleMap(previousValue) ? previousValue : {}
+            for (const [locale, each] of Object.entries(value)) {
+              result = codes.includes(locale) ? await check(each, { ...args, previousValue: before[locale] }, false) : 'That organization isn’t active.'
+              if (result !== true) break
+            }
+          } else {
+            result = await check(value, args, false)
+          }
           if (result !== true) {
             throw new ValidationError({ collection: collection?.slug, global: global?.slug, errors: [{ message: result, path: (path ?? [name]).join('.') }], req })
           }

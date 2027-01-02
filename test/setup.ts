@@ -83,6 +83,8 @@ export async function start() {
     telemetry: false,
     typescript: { autoGenerate: false },
     db: mongooseAdapter({ url: state.mongo.getUri('organizations'), ensureIndexes: true }),
+    // Two made-up locales, for the picker on a localized field saved for every locale at once.
+    localization: { locales: ['en', 'es'], defaultLocale: 'en' },
     collections: [
       {
         slug: 'users',
@@ -97,7 +99,12 @@ export async function start() {
       { slug: 'admins', auth: true, fields: [] },
       { slug: 'places', fields: [{ name: 'title', type: 'text' }, organizationField({ name: 'organization' }), organizationField({ name: 'lab', kinds: ['lab'] })] },
       // The same picker on a collection with drafts, which Payload saves without running field validation.
-      { slug: 'drafted-places', versions: { drafts: true }, fields: [{ name: 'title', type: 'text' }, organizationField({ name: 'organization' }), organizationField({ name: 'lab', kinds: ['lab'] })] },
+      { slug: 'drafted-places', versions: { drafts: true }, fields: [
+          { name: 'title', type: 'text' }, organizationField({ name: 'organization' }), organizationField({ name: 'lab', kinds: ['lab'] }),
+          { ...(organizationField({ name: 'loc' }) as object), localized: true } as never, { ...(organizationField({ name: 'locMany', hasMany: true }) as object), localized: true } as never,
+          // Host access that never lets an editor set this one.
+          { ...(organizationField({ name: 'locked' }) as object), access: { create: () => false, update: () => false } } as never,
+        ] },
       { slug: 'drafted-required', versions: { drafts: true }, fields: [{ name: 'title', type: 'text' }, organizationField({ name: 'organization', required: true })] },
     ],
     // A made-up global, so the field-name guard is tested on globals too.
