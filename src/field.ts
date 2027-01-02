@@ -19,6 +19,20 @@ export type OrganizationFieldOptions = {
  * an organization that was already chosen and has since closed stays, so old records still save. Drafts are checked the
  * same way, though Payload skips field validation for them.
  */
+/**
+ * Payload runs field hooks and validation side by side, and every picker on a save reads through the same request and
+ * its transaction, where reads at the same moment can fail. Each request's reads here run one after another.
+ */
+const queues = new WeakMap<object, Promise<unknown>>()
+function oneAtATime<T>(req: object, read: () => Promise<T>): Promise<T> {
+  const next = (queues.get(req) ?? Promise.resolve()).then(read, read)
+  queues.set(
+    req,
+    next.catch(() => undefined),
+  )
+  return next
+}
+
 /** A plain object keyed by locale, as a localized field holds it when a save is for every locale. A related document has an `id`. */
 const isLocaleMap = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value) && !('id' in value)
@@ -38,9 +52,9 @@ export function organizationField(options: OrganizationFieldOptions = {}): Field
     for (const id of ids) {
       if (had.has(String(id))) continue
       // The editor's own read access applies, so a person can't attach an organization they can't see. Server code that skips access skips this too. Every refusal reads the same, so a stranger learns nothing about an id.
-      const org = (await req.payload
-        .findByID({ collection: ORGANIZATIONS as never, id, depth: 0, overrideAccess: overrideAccess === true, req })
-        .catch(() => null)) as { status?: string; kind?: string } | null
+      const org = (await oneAtATime(req, () => req.payload.findByID({ collection: ORGANIZATIONS as never, id, depth: 0, overrideAccess: overrideAccess === true, req })).catch(
+        () => null,
+      )) as { status?: string; kind?: string } | null
       if (!org || org.status !== 'active') return 'That organization isn’t active.'
       if (kinds?.length && !kinds.includes(org.kind ?? '')) return 'That kind of organization isn’t allowed here.'
     }

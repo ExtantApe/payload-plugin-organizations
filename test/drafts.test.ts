@@ -87,6 +87,21 @@ describe('the picker on a draft', () => {
   })
 })
 
+describe('several pickers in one save', () => {
+  it('reads each organization without tripping over the others, as a draft and published, signed in and as server code', async () => {
+    const lab = await liveOrg(cy, ann, { name: 'Made-up Lab', kind: 'lab' })
+    for (const draft of [true, false]) {
+      for (const user of [cy, null]) {
+        for (let round = 0; round < 5; round++) {
+          const data = { title: `Round ${round}`, organization: org.id, lab: lab.id, loc: org.id, locMany: [org.id, lab.id] }
+          const p = (await state.payload.create({ collection: C as never, data: data as never, draft, user: user ? as(user) : undefined, overrideAccess: user === null } as never)) as unknown as Doc
+          expect(idOf(p.lab)).toBe(String(lab.id))
+        }
+      }
+    }
+  })
+})
+
 describe('the picker saved for every locale at once', () => {
   const all = (user: U | null, data: Record<string, unknown>, id?: unknown) =>
     (id === undefined
