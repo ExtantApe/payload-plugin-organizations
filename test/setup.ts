@@ -96,6 +96,9 @@ export async function start() {
       },
       { slug: 'admins', auth: true, fields: [] },
       { slug: 'places', fields: [{ name: 'title', type: 'text' }, organizationField({ name: 'organization' }), organizationField({ name: 'lab', kinds: ['lab'] })] },
+      // The same picker on a collection with drafts, which Payload saves without running field validation.
+      { slug: 'drafted-places', versions: { drafts: true }, fields: [{ name: 'title', type: 'text' }, organizationField({ name: 'organization' }), organizationField({ name: 'lab', kinds: ['lab'] })] },
+      { slug: 'drafted-required', versions: { drafts: true }, fields: [{ name: 'title', type: 'text' }, organizationField({ name: 'organization', required: true })] },
     ],
     // A made-up global, so the field-name guard is tested on globals too.
     globals: [{ slug: 'site-settings', fields: [{ name: 'motto', type: 'text' }, { name: 'owner', type: 'text' }] }],
@@ -161,7 +164,7 @@ type Raw = { collections: Record<string, { deleteMany: (f: object) => Promise<un
 export async function wipe() {
   const { payload } = state
   for (const c of ['organization-events', 'organization-members', 'organizations', 'places', 'late-notes']) await (payload.db as unknown as Raw).collections[c]!.deleteMany({})
-  for (const c of ['users', 'admins']) await payload.delete({ collection: c as never, where: { id: { exists: true } }, overrideAccess: true })
+  for (const c of ['users', 'admins', 'drafted-places', 'drafted-required']) await payload.delete({ collection: c as never, where: { id: { exists: true } }, overrideAccess: true })
 }
 
 export const as = (user: U, collection = 'users') => ({ ...user, collection }) as never
